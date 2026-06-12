@@ -1,56 +1,67 @@
-import { Author } from './models/Author';
-import { Book } from './models/Book';
-import { EBook } from './models/EBook';
-import { Copy } from './models/Copy';
-import { Reader } from './models/Reader';
-import { Library } from './models/Library';
-import { BorrowService } from './services/BorrowService';
-// import { AbstractBook } from './models/AbstractBook';
+import * as fs from "fs/promises";
+import { AbstractHandler } from "./chain/AbstractHandler";
+import { DataRecord, RecordType } from "./models/DataRecord";
+import { buildAccessLogChain } from "./chain/chains/AccessLogChain";
+import { buildTransactionChain } from "./chain/chains/TransactionChain";
+import { buildSystemErrorChain } from "./chain/chains/SystemErrorChain";
+import { ProcessingMediator } from "./mediator/ProcessingMediator";
 
-// Створення автора та книг
-const author = new Author('John Doe');
-const book = new Book('The Great Book', 2020, author);
-const ebook = new EBook('Digital Book', 2021, author, 'https://example.com/ebook');
+const handlerMap: Record<RecordType, () => AbstractHandler> = {
+  access_log: buildAccessLogChain,
+  transaction: buildTransactionChain,
+  system_error: buildSystemErrorChain,
+};
 
-// Створення копій
-const copy1 = new Copy(book);
-const copy2 = new Copy(book);
+function isKnownRecordType(type: unknown): type is RecordType {
+  return (
+    type === "access_log" ||
+    type === "transaction" ||
+    type === "system_error"
+  );
+}
 
-// Створення читача
-const reader = new Reader('1', 'Alice');
+async function main(): Promise<void> {
+  const rawData = await fs.readFile("src/data/records.json", "utf-8");
+  const records: unknown[] = JSON.parse(rawData);
 
-// Створення бібліотеки та додавання об'єктів
-const library = new Library();
+  const mediator = new ProcessingMediator();
 
-library.addAuthor(author);
-library.addBook(book);
-library.addBook(ebook);
-library.addCopy(copy1);
-library.addCopy(copy2);
-library.addReader(reader);
+  for (const record of records) {
+    try {
+      if (
+        typeof record !== "object" ||
+        record === null ||
+        !("type" in record)
+      ) {
+        throw new Error("Invalid record structure");
+      }
 
-// Створення сервісу позичання
-const borrowService = new BorrowService();
+      const type = record.type;
 
-// Демонстрація позичання
-console.log('Attempting to borrow copy1...');
-const borrowResult1 = borrowService.borrow(reader, copy1);
-console.log(`Borrow result: ${borrowResult1}`);
+      if (!isKnownRecordType(type)) {
+        throw new Error("Unknown record type");
+      }
 
-console.log('Attempting to borrow copy1 again...');
-const borrowResult2 = borrowService.borrow(reader, copy1);
-console.log(`Borrow result: ${borrowResult2}`);
+      const chain = handlerMap[type];
+      const processed = chain().handle(record as DataRecord);
 
-// Демонстрація повернення
-console.log('Attempting to return copy1...');
-borrowService.returnBook(reader, copy1);
-console.log(`Copy1 is available: ${copy1.isCopyAvailable()}`);
+      mediator.onSuccess(processed);
+    } catch (error) {
+      mediator.onRejected(
+        record,
+        error instanceof Error ? error.message : "Unknown error"
+      );
+    }
+  }
 
-// Демонстрація поліморфізму
-console.log('\nBook descriptions:');
-console.log(book.getDescription());
-console.log(ebook.getDescription());
+  await mediator.finalize();
 
-// Спроба створити AbstractBook
-// const abstractBook = new AbstractBook('Test', 2022);
-// Повинно викликати помилку компіляції, тому що AbstractBook є abstract class.
+  console.log(`[INFO] Завантажено записів: ${records.length}`);
+  console.log(`[INFO] Успішно оброблено: ${mediator.successCount}`);
+  console.log(`[WARN] Відхилено з помилками: ${mediator.rejectedCount}`);
+  console.log("[INFO] Звіт збережено у директорії output/");
+}
+
+main().catch((error) => {
+  console.error("[ERROR]", error);
+});

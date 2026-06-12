@@ -1,0 +1,2 @@
+{"record":{"type":"transaction","currency":"eur","timestamp":"2025-05-01T12:20:00Z"},"error":"Missing amount"}
+{"record":{"type":"access_log","timestamp":"2025-05-01T12:25:00Z","userId":"","ip":"999.999.999.999"},"error":"Invalid userId"}

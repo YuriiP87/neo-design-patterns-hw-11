@@ -1,4 +1,11 @@
 {
+  "name": "hw11-chain-mediator",
+  "version": "1.0.0",
+  "description": "Homework 11 - Chain of Responsibility and Mediator",
+  "main": "src/main.ts",
+  "scripts": {
+    "start": "ts-node src/main.ts"
+  },
   "devDependencies": {
     "@types/node": "^25.6.2",
     "ts-node": "^10.9.2",
